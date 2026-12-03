@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>CRITICAL SYSTEM FAILURE</title>
+<style>
+  /* =========================================
+     СТИЛИ (CSS)
+     ========================================= */
+  * { margin: 0; padding: 0; box-sizing: border-box; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  body, html { height: 100%; background: #000; overflow: hidden; font-family: 'Courier New', Courier, monospace; color: #0f0; }
+  
+  /* Курсор */
+  .cursor { animation: blink-cursor 0.8s step-end infinite; display: inline-block; width: 8px; background: #0f0; height: 14px; vertical-align: bottom;}
+  @keyframes blink-cursor { 50% { opacity: 0; } }
+
+  /* Канвас для матрицы */
+  #matrix-canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 1; opacity: 0.3; }
+
+  /* Общие настройки экранов */
+  .screen { position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 2; display: none; flex-direction: column; padding: 20px; }
+  
+  /* ЭКРАН 0: Стартовый экран */
+  #start-overlay {
+    position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: #000; z-index: 999;
+    display: flex; flex-direction: column; justify-content: center; align-items: center; font-size: 20px; font-weight: bold; text-align: center; color: #ff0000; cursor: pointer;
+  }
+  #start-overlay p { animation: blink-rec 1.5s infinite; margin-top: 20px; font-size: 14px; color: #888; }
+  @keyframes blink-rec { 50% { opacity: 0; } }
+
+  /* ЭКРАН 1: BIOS */
+  #screen-bios { background: #000; color: #fff; font-size: 12px; line-height: 1.5; white-space: pre-wrap; justify-content: center; }
+  .bios-header { color: #aaa; border-bottom: 1px solid #333; padding-bottom: 10px; margin-bottom: 10px; }
+
+  /* ЭКРАН 2: Терминал (Логи) */
+  #screen-logs { background: rgba(0,0,0,0.8); color: #0f0; font-size: 12px; line-height: 1.4; overflow: hidden; justify-content: flex-end; }
+  #log-container { height: 100%; display: flex; flex-direction: column; justify-content: flex-end; }
+  .log-line { margin-bottom: 2px; }
+  .log-warn { color: #ffcc00; }
+  .log-err { color: #ff0000; font-weight: bold; }
+  .log-sys { color: #00ffff; }
+
+  /* ЭКРАН 3: Выкуп (Ransomware) */
+  #screen-ransom { background: #050000; color: #ff0000; display: none; text-align: center; justify-content: center; border: 4px solid #ff0000; box-shadow: inset 0 0 50px #ff0000; }
+  .skull { font-size: 60px; margin-bottom: 10px; animation: pulse-red 2s infinite; }
+  @keyframes pulse-red { 0%, 100% { transform: scale(1); text-shadow: 0 0 10px #f00; } 50% { transform: scale(1.1); text-shadow: 0 0 30px #f00, 0 0 50px #f00; } }
+  .ransom-title { font-size: 22px; font-weight: 900; letter-spacing: 2px; margin-bottom: 15px; text-transform: uppercase; }
+  .ransom-text { font-size: 12px; color: #ffaaaa; margin-bottom: 15px; line-height: 1.4; }
+  .timer-box { font-size: 24px; font-weight: bold; color: #fff; background: #400; padding: 10px; border: 2px solid #f00; margin-bottom: 15px; }
+  .qr-fake { width: 120px; height: 120px; background: #fff; margin: 0 auto 15px auto; display: grid; grid-template-columns: repeat(10, 1fr); gap: 2px; padding: 5px; }
+  .qr-pixel { background: #000; }
+  .qr-pixel.white { background: #fff; }
+  .input-area { margin-top: 10px; }
+  .code-input { width: 80%; padding: 10px; background: #000; border: 2px solid #f00; color: #f00; font-size: 16px; text-align: center; outline: none; margin-bottom: 10px; text-transform: uppercase; }
+  .code-btn { padding: 10px 20px; background: #f00; color: #fff; border: none; font-weight: bold; font-size: 14px; }
+
+  /* Окно ошибки */
+  #alert-box {
+    display: none; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+    background: #000; color: #0f0; border: 2px solid #0f0; padding: 20px; z-index: 10000; text-align: center; font-weight: bold; width: 90%; max-width: 350px;
+  }
+
+  /* Экран успеха */
+  #success-screen { background: #000; color: #0f0; justify-content: center; align-items: center; text-align: center; z-index: 10001; }
+</style>
+</head>
+<body>
+
+  <!-- ФОН (Матрица) -->
+  <canvas id="matrix-canvas"></canvas>
+
+  <!-- СТАРТОВЫЙ ЭКРАН (Нужен для активации звука) -->
+  <div id="start-overlay" onclick="startSystem()">
+    <div style="font-size: 50px; margin-bottom: 20px;">💀</div>
+    <div style="color: #fff;">KERNEL PANIC</div>
+    <p>[ НАЖМИТЕ ДЛЯ ЗАПУСКА ПРОТОКОЛА ]</p>
+  </div>
+
+  <!-- ЭКРАН 1: BIOS -->
+  <div id="screen-bios" class="screen">
+    <div class="bios-header">Award Modular BIOS v4.51PG, An Energy Star Ally<br>Copyright (C) 1984-99, Award Software, Inc.</div>
+    <div id="bios-text"></div>
+  </div>
+
+  <!-- ЭКРАН 2: ЛОГИ -->
+  <div id="screen-logs" class="screen">
+    <div id="log-container"></div>
+  </div>
+
+  <!-- ЭКРАН 3: ВЫКУП -->
+  <div id="screen-ransom" class="screen">
+    <div class="skull">☠️</div>
+    <div class="ransom-title">СИСТЕМА ЗАШИФРОВАНА</div>
+    <div class="ransom-text" id="ransom-text-element">
+      Ваши файлы, фото и пароли были украдены и зашифрованы алгоритмом AES-256. 
+      Попытки удалить вирус приведут к уничтожению данных.
+    </div>
+    
+    <div class="timer-box">ВЗЛОМ ЧЕРЕЗ: <span id="ransom-timer">59:59</span></div>
+
+    <div class="qr-fake" id="qr-code"></div>
+    <div style="font-size: 10px; margin-bottom: 10px;">Кошелек BTC: 1A2b3C4d5E6f7G8h9I0j...</div>
+
+    <div class="input-area">
+      <input type="text" class="code-input" id="unlockCode" placeholder="ВВЕДИТЕ КЛЮЧ" autocomplete="off">
+      <button class="code-btn" onclick="checkCode()">РАСШИФРОВАТЬ</button>
+    </div>
+  </div>
+
+  <!-- ЭКРАН УСПЕХА -->
+  <div id="success-screen" class="screen">
+    <h1 style="color: #0f0; margin-bottom: 20px;">СИСТЕМА ВОССТАНОВЛЕНА</h1>
+    <p>Ключ принят. Все файлы расшифрованы.</p>
+    <p style="color: #888; font-size: 12px; margin-top: 20px;">(Пранк от разработчика. Можешь закрыть вкладку.)</p>
+  </div>
+
+  <!-- ОКНО ОШИБКИ -->
+  <div id="alert-box">❌ ОШИБКА ДОСТУПА<br><br><span style="color:#f00; font-size:12px;">Ключ неверен. Попытка зафиксирована.</span></div>
+
+<script>
+  /* =========================================
+     ЛОГИКА (JS)
+     ========================================= */
+
+  let wakeLock = null;
+  let audioCtx = null;
+  let sirenOsc = null;
+  let sirenInterval = null;
+  let isSirenPlaying = false;
+  let timeLeft = 3600;
+  let timerInterval = null;
+
+  // --- МАТРИЦА ---
+  const canvas = document.getElementById('matrix-canvas');
+  const ctx = canvas.getContext('2d');
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+
+  const katakana = 'アァカサタナハマヤャラワガザダバパイィキシチニヒミリヰギジヂビピウゥクスツヌフムユュルグズブヅプエェケセテネヘメレヱゲゼデベペオォコソトノホモヨョロヲゴゾドボポヴッン';
+  const latin = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+  const nums = '0123456789';
+  const alphabet = katakana + latin + nums;
+
+  const fontSize = 16;
+  const columns = canvas.width / fontSize;
+  const drops = [];
+  for (let x = 0; x < columns; x++) drops[x] = 1;
+
+  function drawMatrix() {
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.05)';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = '#0F0';
+    ctx.font = fontSize + 'px monospace';
+
+    for (let i = 0; i < drops.length; i++) {
+      const text = alphabet.charAt(Math.floor(Math.random() * alphabet.length));
+      ctx.fillText(text, i * fontSize, drops[i] * fontSize);
+      if (drops[i] * fontSize > canvas.height && Math.random() > 0.975) drops[i] = 0;
+      drops[i]++;
+    }
+  }
+  setInterval(drawMatrix, 33);
+
+  // --- ЗВУК ---
+  function startAudio() {
+    if (isSirenPlaying) return;
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    
+    // Низкочастотный гул
+    const humOsc = audioCtx.createOscillator();
+    const humGain = audioCtx.createGain();
+    humOsc.type = 'sine';
+    humOsc.frequency.value = 50;
+    humGain.gain.value = 0.1;
+    humOsc.connect(humGain);
+    humGain.connect(audioCtx.destination);
+    humOsc.start();
+
+    // Сирена
+    sirenOsc = audioCtx.createOscillator();
+    const gainNode = audioCtx.createGain();
+    const distortion = audioCtx.createWaveShaper();
+    const k = 50;
+    const n_samples = 44100;
+    const curve = new Float32Array(n_samples);
+    const deg = Math.PI / 180;
+    for (let i = 0; i < n_samples; ++i) {
+      const x = i * 2 / n_samples - 1;
+      curve[i] = (3 + k) * x * 20 * deg / (Math.PI + k * Math.abs(x));
+    }
+    distortion.curve = curve;
+    sirenOsc.type = 'sawtooth'; 
+    sirenOsc.frequency.value = 400; 
+    gainNode.gain.value = 0.08;
+    sirenOsc.connect(distortion);
+    distortion.connect(gainNode);
+    gainNode.connect(audioCtx.destination);
+    sirenOsc.start();
+    isSirenPlaying = true;
+
+    let high = false;
+    sirenInterval = setInterval(() => {
+      if (!audioCtx) return;
+      const now = audioCtx.currentTime;
+      sirenOsc.frequency.cancelScheduledValues(now);
+      sirenOsc.frequency.exponentialRampToValueAtTime(high ? 300 : 800, now + 1);
+      high = !high;
+    }, 1000);
+  }
+
+  function stopAudio() {
+    if (sirenInterval) clearInterval(sirenInterval);
+    if (sirenOsc) { try { sirenOsc.stop(); } catch(e){} }
+    if (audioCtx) { try { audioCtx.close(); } catch(e){} }
+    isSirenPlaying = false;
+  }
+
+  // --- ПЕЧАТЬ ТЕКСТА ---
+  function typeEffect(id, text, speed, callback) {
+    const el = document.getElementById(id);
+    el.innerHTML = '';
+    let i = 0;
+    function type() {
+      if (i < text.length) {
+        el.innerHTML = text.substring(0, i + 1) + '<span class="cursor"></span>';
+        i++;
+        setTimeout(type, speed);
+      } else {
+        el.innerHTML = text;
+        if (callback) callback();
+      }
+    }
+    type();
+  }
+
+  // --- ГЕНЕРАТОР ЛОГОВ (Имитация 3000 строк) ---
+  const logArray = [
+    "[SYS] Initializing kernel exploit...",
+    "[SYS] Bypassing Android SELinux...",
+    "[WARN] Accessing /storage/emulated/0...",
+    "[CRITICAL] Encrypting DCIM/Camera...",
+    "[CRITICAL] Encrypting WhatsApp/Media...",
+    "[CRITICAL] Encrypting Telegram/Documents...",
+    "[WARN] Stealing saved passwords...",
+    "[SYS] Uploading data to 95.56.178.43...",
+    "[ERR] Firewall bypassed.",
+    "[SYS] Injecting payload into systemui.apk...",
+    "[CRITICAL] Deleting shadow copies...",
+    "[WARN] Disabling antivirus services...",
+    "[SYS] Locking user interface...",
+    "[ERR] SYSTEM LOCKED",
+    "[SYS] Waiting for ransom..."
+  ];
+
+  function generateLogs() {
+    const container = document.getElementById('log-container');
+    let lineCount = 0;
+    const maxLines = 150; // Чтобы не повесить браузер
+
+    const interval = setInterval(() => {
+      if (lineCount > maxLines) {
+        clearInterval(interval);
+        setTimeout(showRansomware, 2000); // Переход на экран выкупа
+        return;
+      }
+
+      let log = logArray[Math.floor(Math.random() * logArray.length)];
+      let hex = Math.random().toString(16).substring(2, 8).toUpperCase();
+      
+      const div = document.createElement('div');
+      div.className = 'log-line';
+      
+      if (log.includes("[CRITICAL]") || log.includes("[ERR]")) {
+        div.classList.add('log-err');
+      } else if (log.includes("[WARN]")) {
+        div.classList.add('log-warn');
+      } else {
+        div.classList.add('log-sys');
+      }
+
+      div.innerText = `${log} [0x${hex}]`;
+      container.appendChild(div);
+      
+      // Автоскролл вниз
+      container.scrollTop = container.scrollHeight;
+      if (navigator.vibrate) navigator.vibrate(20);
+      
+      lineCount++;
+    }, 30); // Очень быстро (30мс на строку)
+  }
+
+  // --- ГЕНЕРАЦИЯ ФЕЙКОВОГО QR-КОДА ---
+  function generateQR() {
+    const qr = document.getElementById('qr-code');
+    qr.innerHTML = '';
+    for (let i = 0; i < 100; i++) {
+      const pixel = document.createElement('div');
+      pixel.className = 'qr-pixel';
+      if (Math.random() > 0.5) pixel.classList.add('white');
+      qr.appendChild(pixel);
+    }
+  }
+
+  // --- ЗАПУСК СИСТЕМЫ ---
+  async function startSystem() {
+    document.getElementById('start-overlay').style.display = 'none';
+    document.getElementById('screen-bios').style.display = 'flex';
+    
+    if (document.documentElement.requestFullscreen) {
+      document.documentElement.requestFullscreen().catch(() => {});
+    }
+    
+    startAudio();
+    generateQR();
+
+    try {
+      if ('wakeLock' in navigator) { wakeLock = await navigator.wakeLock.request('screen'); }
+    } catch (err) {}
+
+    if (navigator.vibrate) navigator.vibrate([200, 100, 200, 100, 500]);
+
+    // Экран BIOS
+    const biosText = "CPU: Qualcomm Snapdragon 8 Gen 2 @ 3.2GHz\nMemory Test: 16384K OK\nDetecting IDE drives ...\nPrimary Master: None\nPrimary Slave: None\nSecondary Master: HACKED_DRIVE\nSecondary Slave: None\n\nWARNING: Unauthorized access detected.\nLoading malicious payload...";
+    
+    typeEffect('bios-text', biosText, 20, () => {
+      setTimeout(() => {
+        document.getElementById('screen-bios').style.display = 'none';
+        document.getElementById('screen-logs').style.display = 'flex';
+        generateLogs();
+      }, 1000);
+    });
+  }
+
+  // --- ЭКРАН ВЫКУПА ---
+  function showRansomware() {
+    document.getElementById('screen-logs').style.display = 'none';
+    document.getElementById('screen-ransom').style.display = 'flex';
+    if (navigator.vibrate) navigator.vibrate([500, 200, 500, 200, 500]);
+
+    // Запуск таймера
+    timerInterval = setInterval(() => {
+      if (timeLeft <= 0) { clearInterval(timerInterval); return; }
+      timeLeft--;
+      let m = Math.floor(timeLeft / 60).toString().padStart(2, '0');
+      let s = (timeLeft % 60).toString().padStart(2, '0');
+      document.getElementById('ransom-timer').innerText = `${m}:${s}`;
+    }, 1000);
+  }
+
+  // --- ПРОВЕРКА КОДА ---
+  function checkCode() {
+    const code = document.getElementById('unlockCode').value.trim().toLowerCase();
+    
+    if (code === 'matrix999') {
+      // УСПЕХ
+      clearInterval(timerInterval);
+      stopAudio();
+      
+      document.getElementById('screen-ransom').style.display = 'none';
+      document.getElementById('success-screen').style.display = 'flex';
+      
+      window.onbeforeunload = null; // Отключаем защиту
+      if (wakeLock !== null) { wakeLock.release(); wakeLock = null; }
+      if (navigator.vibrate) navigator.vibrate([100, 50, 100, 50, 500]);
+      
+    } else {
+      // ОШИБКА
+      const alertBox = document.getElementById('alert-box');
+      alertBox.style.display = 'block';
+      if (navigator.vibrate) navigator.vibrate([100, 50, 100, 50, 200]);
+      document.getElementById('unlockCode').value = '';
+      
+      setTimeout(() => { alertBox.style.display = 'none'; }, 2500);
+    }
+  }
+
+  // --- ЗАЩИТА ---
+  document.addEventListener('touchmove', function(e) { e.preventDefault(); }, { passive: false });
+  history.pushState(null, null, location.href);
+  window.addEventListener('popstate', function () {
+    history.pushState(null, null, location.href);
+    if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
+  });
+  window.onbeforeunload = function() { return "ВНИМАНИЕ! Закрытие вкладки приведет к потере всех данных!"; };
+  document.addEventListener('contextmenu', e => e.preventDefault());
+  document.addEventListener('selectstart', e => e.preventDefault());
+
+  document.addEventListener('keydown', function(e) {
+    if (e.key === 'F5' || e.key === 'Escape' || (e.ctrlKey && e.key === 'r') || (e.metaKey && e.key === 'r') || (e.ctrlKey && e.key === 'w') || (e.metaKey && e.key === 'w')) {
+      e.preventDefault();
+      if (navigator.vibrate) navigator.vibrate([100, 50, 100]);
+    }
+  });
+
+  // Наказание за сворачивание
+  document.addEventListener('visibilitychange', function() {
+    if (document.visibilityState === 'visible' && document.getElementById('success-screen').style.display !== 'flex') {
+      if (navigator.vibrate) navigator.vibrate([500, 200, 500, 200, 500]);
+      setTimeout(() => { location.reload(); }, 500);
+    }
+  });
+
+</script>
+</body>
+</html>
